@@ -1,0 +1,551 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{setspace}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{titlesec}
+
+\onehalfspacing
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{1em}{}
+
+\begin{document}
+
+% ---------------------------
+% Title Page
+% ---------------------------
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+
+    {\Huge \textbf{Technical Report}}\\[0.5cm]
+    {\Large Satellite Telemetry Analytics with Hadoop MapReduce}\\[2cm]
+
+    \begin{tabular}{>{\bfseries}p{5cm}p{9cm}}
+    Author: & Muhammad Taha \\
+    Project: & Satellite Telemetry \& MapReduce Pipeline \\
+    Stack: & Hadoop 3.3.6 · Python 3.12 · YARN \\
+    \end{tabular}
+
+    \vfill
+    {\large Department of Computer Science}\\
+    {\large FAST NUCES}\\
+    {\large \today}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ---------------------------
+\section{Project Overview}
+This report documents an end-to-end pipeline for \textit{Satellite Telemetry Analytics with Hadoop MapReduce}.  
+The project covers:
+
+\begin{itemize}[leftmargin=1.2cm]
+    \item Phase 1: Dataset collection from SatNOGS DB API.
+    \item Phase 2: Base CSV reader and Hadoop MapReduce analysis (Q0--Q9).
+    \item Phase 3: Seven custom analytic queries with key-value pair design and results.
+\end{itemize}
+
+Dataset columns used:
+\begin{center}
+\texttt{Timestamp, Sat\_ID, Sat\_Name, Observer\_ID, Latitude, Longitude, Sensor\_Type, Value}
+\end{center}
+
+% ---------------------------
+\section{Phase 1: Dataset Collection and Validation}
+\subsection{Data Source}
+Telemetry data was collected from SatNOGS DB API using the provided script \texttt{satellite\_data\_builder.py}.
+
+\subsection{Environment Verification}
+Before dataset processing, the Hadoop and Python runtime environment was verified on the \texttt{hadoop} user account.
+
+Verified versions from terminal:
+\begin{itemize}[leftmargin=1.2cm]
+    \item Hadoop: \textbf{3.3.6}
+    \item Python: \textbf{3.12.3} (using \texttt{python3 --version})
+\end{itemize}
+
+Terminal checks performed:
+\begin{verbatim}
+hadoop version
+python --version      # not found in this environment
+python3 --version     # Python 3.12.3
+\end{verbatim}
+
+Hadoop services startup validation:
+\begin{verbatim}
+start-dfs.sh
+start-yarn.sh
+jps
+\end{verbatim}
+
+Observed active daemons in \texttt{jps} output:
+\begin{itemize}[leftmargin=1.2cm]
+    \item NameNode
+    \item DataNode
+    \item SecondaryNameNode
+    \item ResourceManager
+    \item NodeManager
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../images/hadoop-cluster-startup.png}
+\caption{Hadoop services startup verification for \texttt{start-dfs.sh}, \texttt{start-yarn.sh}, and \texttt{jps}.}
+\end{figure}
+
+\subsection{Workspace Access and Permission Setup}
+Since Hadoop execution was performed from a separate Linux user account (\texttt{hadoop}), the project folder was copied to the Hadoop workspace and ownership was updated.
+
+Commands used:
+\begin{verbatim}
+sudo cp -r /path/to/satellite-telemetry-hadoop-analytics /home/hadoop/satellite-analytics
+sudo chown -R hadoop:hadoop /home/hadoop/satellite-analytics
+\end{verbatim}
+
+This step ensured that all scripts, datasets, and generated outputs were fully accessible to Hadoop services and the \texttt{hadoop} user shell.
+
+\subsection{Dataset Validation}
+\begin{itemize}[leftmargin=1.2cm]
+    \item Header: \texttt{Timestamp,Sat\_ID,Sat\_Name,Observer\_ID,Latitude,Longitude,Sensor\_Type,Value}
+    \item Total lines in CSV: \textbf{16229}
+    \item Total data rows (excluding header): \textbf{16228}
+\end{itemize}
+
+Dataset validation commands used:
+\begin{verbatim}
+ls -lh satellite_measurements.csv
+head -n 1 satellite_measurements.csv
+wc -l satellite_measurements.csv
+\end{verbatim}
+
+Observed output evidence:
+\begin{itemize}[leftmargin=1.2cm]
+    \item File size: \texttt{1.4M}
+    \item Header line: \texttt{Timestamp,Sat\_ID,Sat\_Name,Observer\_ID,Latitude,Longitude,Sensor\_Type,Value}
+    \item Total lines reported by \texttt{wc -l}: \texttt{16229}
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../images/dataset-validation.png}
+\caption{Dataset validation terminal output for \texttt{head -n 1} and \texttt{wc -l}.}
+\end{figure}
+
+% ---------------------------
+\section{Phase 2: Base CSV Reader and Hadoop MapReduce}
+
+\subsection{Base CSV Reader}
+A base reader program was implemented in Python to:
+\begin{itemize}[leftmargin=1.2cm]
+    \item Read CSV line by line.
+    \item Tokenize each row by comma.
+    \item Confirm consistent token count (8 columns).
+\end{itemize}
+
+Execution command:
+\begin{verbatim}
+python3 base_csv_reader.py satellite_measurements.csv
+\end{verbatim}
+
+Observed output summary:
+\begin{itemize}[leftmargin=1.2cm]
+    \item Header columns detected correctly (8 columns).
+    \item First 3 rows tokenized correctly with token count = 8.
+    \item Total data rows: \textbf{16228}
+    \item Total lines including header: \textbf{16229}
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../images/csv-reader-output.png}
+\caption{Base CSV reader output showing tokenized rows and total row count.}
+\end{figure}
+
+\subsection{Q0--Q5 Answers}
+
+\textbf{Q0:} What key-value format can be used to obtain total measurements?  
+\textbf{Answer:} \texttt{(any\_key, 1)} (example used: \texttt{(all, 1)}).  
+Reducer sums all values.
+
+\textbf{Measured output:} \texttt{all 16228}
+
+\textbf{Q1:} How many mapper threads were used?  
+\textbf{Answer:} \textbf{1}
+
+\textbf{Q2:} How many reducer threads were used?  
+\textbf{Answer:} \textbf{1}
+
+\textbf{Q3:} Time spent by all mapper threads?  
+\textbf{Answer:} \textbf{0.450 sec}
+
+\textbf{Q4:} Time spent by all reducer threads?  
+\textbf{Answer:} \textbf{0.492 sec}
+
+\textbf{Q5:} Output file name/location?  
+\textbf{Answer:} HDFS output directory \texttt{/user/hadoop/a2/output\_q0\_yarn}, final output file \texttt{part-00000}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../images/mapreduce-yarn-job.png}
+\caption{Q0--Q5 evidence from YARN job logs and \texttt{hdfs dfs -cat /user/hadoop/a2/output\_q0\_yarn/part-00000}.}
+\end{figure}
+
+\subsection{Important Experimental Note}
+System-level minimum HDFS block size was 1MB.  
+Therefore, requested block-size variations (4KB/8KB/16KB/32KB) were simulated via input split-size settings:
+\begin{itemize}[leftmargin=1.2cm]
+    \item \texttt{mapreduce.input.fileinputformat.split.maxsize}
+    \item \texttt{mapreduce.input.fileinputformat.split.minsize}
+\end{itemize}
+This was used for Q7 and Q8 timing comparisons on a single-node YARN setup.
+
+% ---------------------------
+\subsection{Q7: Mapper Tasks vs Block Size Variation (Total Time in Seconds)}
+
+Execution command used:
+\begin{verbatim}
+chmod +x run_q7_benchmark.sh
+./run_q7_benchmark.sh
+\end{verbatim}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../images/benchmark-mapper-blocksize.png}
+\caption{Q7 benchmark processing log output from terminal.}
+\end{figure}
+
+Final Q7 benchmark listing (job tracking proof):
+\begin{verbatim}
+mapper_tasks  block_kb  total_sec  job_id                  output_path
+2             4         30.614     job_1776429964314_0003  /user/hadoop/a2/q7/output_m2_b4
+2             8         32.607     job_1776429964314_0004  /user/hadoop/a2/q7/output_m2_b8
+2             16        35.044     job_1776429964314_0005  /user/hadoop/a2/q7/output_m2_b16
+2             32        30.295     job_1776429964314_0006  /user/hadoop/a2/q7/output_m2_b32
+2             Default   30.171     job_1776429964314_0007  /user/hadoop/a2/q7/output_m2_bDefault
+4             4         38.678     job_1776429964314_0008  /user/hadoop/a2/q7/output_m4_b4
+4             8         37.377     job_1776429964314_0009  /user/hadoop/a2/q7/output_m4_b8
+4             16        37.247     job_1776429964314_0010  /user/hadoop/a2/q7/output_m4_b16
+4             32        38.333     job_1776429964314_0011  /user/hadoop/a2/q7/output_m4_b32
+4             Default   41.019     job_1776429964314_0012  /user/hadoop/a2/q7/output_m4_bDefault
+8             4         58.062     job_1776429964314_0013  /user/hadoop/a2/q7/output_m8_b4
+8             8         61.599     job_1776429964314_0014  /user/hadoop/a2/q7/output_m8_b8
+8             16        54.852     job_1776429964314_0015  /user/hadoop/a2/q7/output_m8_b16
+8             32        54.796     job_1776429964314_0016  /user/hadoop/a2/q7/output_m8_b32
+8             Default   54.217     job_1776429964314_0017  /user/hadoop/a2/q7/output_m8_bDefault
+16            4         87.516     job_1776429964314_0018  /user/hadoop/a2/q7/output_m16_b4
+16            8         88.487     job_1776429964314_0019  /user/hadoop/a2/q7/output_m16_b8
+16            16        89.652     job_1776429964314_0020  /user/hadoop/a2/q7/output_m16_b16
+16            32        89.682     job_1776429964314_0021  /user/hadoop/a2/q7/output_m16_b32
+16            Default   86.852     job_1776429964314_0022  /user/hadoop/a2/q7/output_m16_bDefault
+\end{verbatim}
+
+\begin{table}[H]
+\centering
+\caption{Q7 Results}
+\begin{tabular}{cccccc}
+\toprule
+\textbf{\# Mapper Tasks} & \textbf{4KB} & \textbf{8KB} & \textbf{16KB} & \textbf{32KB} & \textbf{Default} \\
+\midrule
+2  & 30.614 & 32.607 & 35.044 & 30.295 & 30.171 \\
+4  & 38.678 & 37.377 & 37.247 & 38.333 & 41.019 \\
+8  & 58.062 & 61.599 & 54.852 & 54.796 & 54.217 \\
+16 & 87.516 & 88.487 & 89.652 & 89.682 & 86.852 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Q8: Reducer Tasks vs Block Size Variation (Total Time in Seconds)}
+
+Execution command used:
+\begin{verbatim}
+chmod +x run_q8_benchmark.sh
+./run_q8_benchmark.sh
+\end{verbatim}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../images/benchmark-reducer-blocksize.png}
+\caption{Q8 benchmark processing log output from terminal.}
+\end{figure}
+
+Final Q8 benchmark listing (job tracking proof):
+\begin{verbatim}
+reducer_tasks  block_kb  total_sec  job_id                  output_path
+2              4         34.619     job_1776429964314_0023  /user/hadoop/a2/q8/output_r2_b4
+2              8         35.651     job_1776429964314_0024  /user/hadoop/a2/q8/output_r2_b8
+2              16        35.797     job_1776429964314_0025  /user/hadoop/a2/q8/output_r2_b16
+2              32        31.487     job_1776429964314_0026  /user/hadoop/a2/q8/output_r2_b32
+2              Default   29.679     job_1776429964314_0027  /user/hadoop/a2/q8/output_r2_bDefault
+4              4         35.769     job_1776429964314_0028  /user/hadoop/a2/q8/output_r4_b4
+4              8         45.900     job_1776429964314_0029  /user/hadoop/a2/q8/output_r4_b8
+4              16        36.726     job_1776429964314_0030  /user/hadoop/a2/q8/output_r4_b16
+4              32        37.149     job_1776429964314_0031  /user/hadoop/a2/q8/output_r4_b32
+4              Default   35.803     job_1776429964314_0032  /user/hadoop/a2/q8/output_r4_bDefault
+8              4         46.166     job_1776429964314_0033  /user/hadoop/a2/q8/output_r8_b4
+8              8         49.042     job_1776429964314_0034  /user/hadoop/a2/q8/output_r8_b8
+8              16        45.452     job_1776429964314_0035  /user/hadoop/a2/q8/output_r8_b16
+8              32        46.092     job_1776429964314_0036  /user/hadoop/a2/q8/output_r8_b32
+8              Default   55.129     job_1776429964314_0037  /user/hadoop/a2/q8/output_r8_bDefault
+16             4         85.021     job_1776429964314_0038  /user/hadoop/a2/q8/output_r16_b4
+16             8         89.587     job_1776429964314_0039  /user/hadoop/a2/q8/output_r16_b8
+16             16        85.552     job_1776429964314_0040  /user/hadoop/a2/q8/output_r16_b16
+16             32        90.259     job_1776429964314_0041  /user/hadoop/a2/q8/output_r16_b32
+16             Default   115.475    job_1776429964314_0042  /user/hadoop/a2/q8/output_r16_bDefault
+\end{verbatim}
+
+\textbf{Screenshot Placeholder:} Add terminal screenshot of \texttt{./run\_q8\_benchmark.sh} progress and final listing.
+
+\begin{table}[H]
+\centering
+\caption{Q8 Results}
+\begin{tabular}{cccccc}
+\toprule
+\textbf{\# Reducer Tasks} & \textbf{4KB} & \textbf{8KB} & \textbf{16KB} & \textbf{32KB} & \textbf{Default} \\
+\midrule
+2  & 34.619 & 35.651 & 35.797 & 31.487 & 29.679 \\
+4  & 35.769 & 45.900 & 36.726 & 37.149 & 35.803 \\
+8  & 46.166 & 49.042 & 45.452 & 46.092 & 55.129 \\
+16 & 85.021 & 89.587 & 85.552 & 90.259 & 115.475 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Q9: Map Tasks vs Reduce Tasks (Total Time in Seconds)}
+
+Execution command used:
+\begin{verbatim}
+chmod +x run_q9_benchmark.sh
+./run_q9_benchmark.sh
+\end{verbatim}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../images/benchmark-map-reduce-tasks.png}
+\caption{Q9 benchmark terminal output (processing log and final results listing).}
+\end{figure}
+
+Q9 benchmark complete. Results:
+\begin{verbatim}
+map_tasks  reduce_tasks  total_sec  job_id                  output_path
+2          2             37.405     job_1776429964314_0043  /user/hadoop/a2/q9/output_m2_r2
+2          4             47.447     job_1776429964314_0044  /user/hadoop/a2/q9/output_m2_r4
+2          8             76.874     job_1776429964314_0045  /user/hadoop/a2/q9/output_m2_r8
+2          16            130.021    job_1776429964314_0046  /user/hadoop/a2/q9/output_m2_r16
+4          2             59.447     job_1776429964314_0047  /user/hadoop/a2/q9/output_m4_r2
+4          4             70.859     job_1776429964314_0048  /user/hadoop/a2/q9/output_m4_r4
+4          8             97.226     job_1776429964314_0049  /user/hadoop/a2/q9/output_m4_r8
+4          16            145.208    job_1776429964314_0050  /user/hadoop/a2/q9/output_m4_r16
+8          2             82.047     job_1776429964314_0051  /user/hadoop/a2/q9/output_m8_r2
+8          4             94.323     job_1776429964314_0052  /user/hadoop/a2/q9/output_m8_r4
+8          8             122.780    job_1776429964314_0053  /user/hadoop/a2/q9/output_m8_r8
+8          16            169.976    job_1776429964314_0054  /user/hadoop/a2/q9/output_m8_r16
+16         2             133.130    job_1776429964314_0055  /user/hadoop/a2/q9/output_m16_r2
+16         4             143.702    job_1776429964314_0056  /user/hadoop/a2/q9/output_m16_r4
+16         8             169.839    job_1776429964314_0057  /user/hadoop/a2/q9/output_m16_r8
+16         16            215.005    job_1776429964314_0058  /user/hadoop/a2/q9/output_m16_r16
+\end{verbatim}
+
+\begin{table}[H]
+\centering
+\caption{Q9 Results}
+\begin{tabular}{ccccc}
+\toprule
+\textbf{Map $\backslash$ Reduce} & \textbf{2} & \textbf{4} & \textbf{8} & \textbf{16} \\
+\midrule
+2  & 37.405  & 47.447  & 76.874  & 130.021 \\
+4  & 59.447  & 70.859  & 97.226  & 145.208 \\
+8  & 82.047  & 94.323  & 122.780 & 169.976 \\
+16 & 133.130 & 143.702 & 169.839 & 215.005 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Observation:} Increasing mapper/reducer task counts increased total runtime on this single-node system due to higher scheduling and context-switch overhead.
+
+\subsection{Combined Matrix Output Verification}
+In addition to individual benchmark logs, a combined matrix output was generated to present Q7, Q8, and Q9 in compact CSV-style form.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../images/combined-benchmark-results.png}
+\caption{Combined Q7, Q8, and Q9 matrix output from terminal.}
+\end{figure}
+
+% ---------------------------
+\section{Phase 3: Custom Analytic Queries}
+
+Analytics execution command used:
+\begin{verbatim}
+python3 task2_queries.py | tee task2_results.txt
+\end{verbatim}
+
+Terminal output evidence:
+\begin{verbatim}
+Q1 Unique ISS Sensors: 6
+Q1 Sensor List: Battery_Status, Internal_Pressure, Oxygen_Level, Radio_Temp, Raw, Solar_Array_Orientation
+Q2 Unique METEOR Sensors (57166 + 59051): 5
+Q2 Sensor List: Cloud_Distribution, Extracted_Asset, Ice_Cover, Raw, Sea_Surface_Temp
+Q3 Average Sea_Surface_Temp: 8.1678
+Q4 Count (North lat>0, Humidity>80 & Internal_Pressure<900): 0
+Q5 Count (South lat<0, Humidity>80 & Internal_Pressure<900): 0
+Q6 Temperature Histogram (10-degree bins):
+    [-790,-780): 2
+    [-780,-770): 1
+    [-770,-760): 1
+    [-760,-750): 3
+    [-750,-740): 2
+    [-740,-730): 1
+    [-730,-720): 1
+    [-690,-680): 1
+    [-650,-640): 2
+    [-620,-610): 1
+    [-610,-600): 2
+    [-570,-560): 1
+    [-560,-550): 1
+    [-530,-520): 1
+    [-500,-490): 533
+    [-470,-460): 1
+    [-430,-420): 1
+    [-420,-410): 1
+    [-400,-390): 1
+    [-370,-360): 1
+    [-360,-350): 1
+    [-330,-320): 1
+    [-320,-310): 25
+    [-310,-300): 34
+    [-300,-290): 62
+    [-290,-280): 6
+    [-270,-260): 7
+    [-260,-250): 1
+    [-250,-240): 5
+    [-240,-230): 1
+    [-230,-220): 1
+    [-170,-160): 1
+    [-160,-150): 1
+    [-130,-120): 2
+    [-120,-110): 49
+    [-100,-90): 2
+    [-70,-60): 1
+    [-50,-40): 3
+    [-10,0): 694
+    [0,10): 24
+    [10,20): 10
+    [20,30): 20
+    [30,40): 386
+    [40,50): 51
+    [50,60): 35
+    [60,70): 621
+    [70,80): 237
+    [80,90): 32
+    [90,100): 273
+    [100,110): 4
+    [130,140): 1
+    [140,150): 1
+    [150,160): 1
+    [180,190): 1
+    [230,240): 1
+    [240,250): 1
+    [250,260): 1
+    [280,290): 1
+    [290,300): 1
+    [300,310): 1
+    [310,320): 2
+    [420,430): 1
+    [430,440): 1
+    [470,480): 1
+    [510,520): 1
+Q7 Correlation (daily avg Ozone_Level vs Sea_Surface_Temp): NaN
+Q7 Overlapping days used: 0
+\end{verbatim}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../images/telemetry-analytics-output.png}
+\caption{Telemetry analytics terminal output from \texttt{task2\_queries.py}.}
+\end{figure}
+
+\subsection{Query 1: Unique sensor readings for ISS (Sat\_ID 25544)}
+\textbf{Key-Value Design:} Mapper emits \texttt{(Sensor\_Type, 1)} for ISS rows; reducer deduplicates keys and counts unique sensors.  
+\textbf{Answer:} \textbf{6}  
+\textbf{Sensors:} Battery\_Status, Internal\_Pressure, Oxygen\_Level, Radio\_Temp, Raw, Solar\_Array\_Orientation.
+
+\subsection{Query 2: Unique sensor readings for both METEOR satellites}
+\textbf{Key-Value Design:} Mapper emits \texttt{(Sensor\_Type, 1)} for Sat\_ID in \{57166, 59051\}; reducer deduplicates and counts unique keys.  
+\textbf{Answer:} \textbf{5}  
+\textbf{Sensors:} Cloud\_Distribution, Extracted\_Asset, Ice\_Cover, Raw, Sea\_Surface\_Temp.
+
+\subsection{Query 3: Average Sea Surface Temperature}
+\textbf{Key-Value Design:} Mapper emits \texttt{("Sea\_Surface\_Temp", (value,1))}; reducer computes \texttt{sum(value)/sum(count)}.  
+\textbf{Answer:} \textbf{8.1678}
+
+\subsection{Query 4: Northern hemisphere count with conditions}
+Condition: \texttt{Latitude > 0}, \texttt{Humidity > 80}, \texttt{Internal\_Pressure < 900}.  
+\textbf{Key-Value Design:} Mapper groups records by observation-event key and emits humidity/pressure fields; reducer joins fields and counts valid north-latitude events.  
+\textbf{Answer:} \textbf{0}
+
+\subsection{Query 5: Southern hemisphere count with conditions}
+Condition: \texttt{Latitude < 0}, \texttt{Humidity > 80}, \texttt{Internal\_Pressure < 900}.  
+\textbf{Key-Value Design:} Same as Query 4, with south-latitude filter.  
+\textbf{Answer:} \textbf{0}
+
+\subsection{Query 6: Histogram of all Temperature occurrences (10-degree bins)}
+\textbf{Key-Value Design:} Mapper maps each temperature value to bin key \texttt{[k,k+10)} and emits \texttt{(bin,1)}; reducer sums counts per bin.  
+\textbf{Result:} Histogram generated successfully with full bin distribution (see output screenshot).  
+Major high-frequency bins include: \texttt{[-10,0)}, \texttt{[30,40)}, \texttt{[60,70)}, \texttt{[90,100)}.
+
+\subsection{Query 7: Correlation between Ozone\_Level and Sea\_Surface\_Temp}
+\textbf{Key-Value Design:} Mapper emits day-wise values for both variables; reducer computes daily means and applies Pearson correlation on overlapping-day pairs.  
+\textbf{Answer:} \textbf{NaN}  
+\textbf{Reason:} Overlapping days between Ozone\_Level and Sea\_Surface\_Temp were \textbf{0}, so correlation is undefined.
+
+% ---------------------------
+\section{Execution Summary}
+\begin{enumerate}[leftmargin=1.2cm]
+    \item Hadoop and Python environment were validated and services were started.
+    \item Dataset was downloaded, validated, and processed for Phase 2 and Phase 3.
+    \item Q0--Q9 results were generated and verified through command outputs and benchmark logs.
+    \item Phase 3 custom analytics were executed and documented with key-value design descriptions.
+\end{enumerate}
+
+This report focuses on results, reproducible commands, and key-value pair design. Source code is available in the project repository.
+
+% ---------------------------
+\section{Conclusion}
+This pipeline was built and validated end-to-end on a single-node Hadoop YARN setup.  
+All phases were completed:
+\begin{itemize}[leftmargin=1.2cm]
+    \item Dataset generation and validation completed.
+    \item Base CSV reader implemented and verified.
+    \item Q0--Q9 MapReduce analysis completed with measured timings.
+    \item All 7 custom analytic queries completed with key-value pair design and results.
+\end{itemize}
+
+The results demonstrate practical performance behavior of Hadoop task parallelism on limited local resources and show a complete telemetry analytics workflow for satellite data.
+
+% ---------------------------
+\section*{Evidence Included}
+\begin{enumerate}[leftmargin=1.2cm]
+    \item Hadoop services running (\texttt{jps}).
+    \item Dataset validation (\texttt{head}, \texttt{wc -l}).
+    \item Base CSV reader output.
+    \item Q0 job run and \texttt{part-00000} output.
+    \item Q1--Q5 evidence lines from logs.
+    \item Q7 benchmark completion table.
+    \item Q8 benchmark completion table.
+    \item Q9 benchmark completion table.
+    \item Telemetry analytics script output.
+\end{enumerate}
+
+\end{document}

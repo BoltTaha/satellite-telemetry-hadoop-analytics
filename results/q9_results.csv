@@ -1,0 +1,17 @@
+map_tasks,reduce_tasks,total_sec,job_id,output_path
+2,2,37.405,job_1776429964314_0043,/user/hadoop/a2/q9/output_m2_r2
+2,4,47.447,job_1776429964314_0044,/user/hadoop/a2/q9/output_m2_r4
+2,8,76.874,job_1776429964314_0045,/user/hadoop/a2/q9/output_m2_r8
+2,16,130.021,job_1776429964314_0046,/user/hadoop/a2/q9/output_m2_r16
+4,2,59.447,job_1776429964314_0047,/user/hadoop/a2/q9/output_m4_r2
+4,4,70.859,job_1776429964314_0048,/user/hadoop/a2/q9/output_m4_r4
+4,8,97.226,job_1776429964314_0049,/user/hadoop/a2/q9/output_m4_r8
+4,16,145.208,job_1776429964314_0050,/user/hadoop/a2/q9/output_m4_r16
+8,2,82.047,job_1776429964314_0051,/user/hadoop/a2/q9/output_m8_r2
+8,4,94.323,job_1776429964314_0052,/user/hadoop/a2/q9/output_m8_r4
+8,8,122.780,job_1776429964314_0053,/user/hadoop/a2/q9/output_m8_r8
+8,16,169.976,job_1776429964314_0054,/user/hadoop/a2/q9/output_m8_r16
+16,2,133.130,job_1776429964314_0055,/user/hadoop/a2/q9/output_m16_r2
+16,4,143.702,job_1776429964314_0056,/user/hadoop/a2/q9/output_m16_r4
+16,8,169.839,job_1776429964314_0057,/user/hadoop/a2/q9/output_m16_r8
+16,16,215.005,job_1776429964314_0058,/user/hadoop/a2/q9/output_m16_r16
